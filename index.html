@@ -257,6 +257,21 @@ const IDX = SONGS.map(s => {
 
 /* ---------------- list rendering ---------------- */
 let filter = 'all';
+/* visit counter (GoatCounter: no cookies, no personal data). Offline visits are simply not counted. */
+const GC_URL = 'https://holychordsmusic.goatcounter.com/count';
+const gcQueue = [];
+function track(path, title, ev){
+  const d = { path: path, title: title || path, event: !!ev };
+  if (window.goatcounter && window.goatcounter.count) { try { window.goatcounter.count(d); } catch (e) {} }
+  else if (gcQueue.length < 50) gcQueue.push(d);
+}
+if (navigator.onLine !== false && /^https:/.test(location.protocol)) {
+  window.goatcounter = { no_onload: true };
+  const gs = document.createElement('script');
+  gs.async = true; gs.src = 'https://gc.zgo.at/count.js'; gs.dataset.goatcounter = GC_URL;
+  gs.onload = () => gcQueue.splice(0).forEach(d => { try { window.goatcounter.count(d); } catch (e) {} });
+  document.head.appendChild(gs);
+}
 // hymns added later shift the numbers: move saved favorites/recent/transpose to the new numbers once
 (function(){
   if (LS.get('numv', 1) >= 2) return;
@@ -456,6 +471,7 @@ function showSong(n){
   const s = byNum.get(n); if (!s) return showList();
   cur = s; shift = transposeMem[n] || 0;
   recent = [n, ...recent.filter(x => x !== n)].slice(0, 40); LS.set('recent', recent);
+  track('/hymn/' + n, s.t);
   $('listView').classList.add('hidden'); $('songView').classList.remove('hidden');
   $('stitle').innerHTML = esc(s.t) + '<small>ترنيمة رقم ' + s.n + '</small>';
   $('favBtn').textContent = favs.has(n) ? '★' : '☆';
@@ -519,6 +535,7 @@ $('chBtn').onclick = () => { showChords = !showChords; LS.set('chords', showChor
 const SITE = 'https://chords.holychordsmusic.com/';
 $('shareBtn').onclick = async () => {
   const url = SITE + '#/' + cur.n;
+  track('share', 'مشاركة: ' + cur.t, true);
   const text = '🎸 ترنيمة «' + cur.t + '» بالكوردات – تطبيق Holy Chords (بيشتغل من غير نت)';
   if (navigator.share && /Android|iPhone|iPad|iPod/.test(navigator.userAgent)) {
     try { await navigator.share({ title: cur.t, text: text, url: url }); } catch (e) {}
@@ -648,18 +665,22 @@ $('sheetBg').onclick = e => { if (e.target === $('sheetBg')) closeSheet(); };
 async function doInstall(e){
   if (e) e.preventDefault();
   if (deferred && !inApp) {
+    track('install-prompt', 'ضغط ثبّت (رسالة المتصفح)', true);
     deferred.prompt();
     const r = await deferred.userChoice; deferred = null;
     if (r.outcome === 'accepted') { toast('تمام! التطبيق اتثبت'); ['installBtn', 'instBar', 'instLink'].forEach(id => $(id).classList.add('hidden')); }
     return;
   }
+  track('install-help', 'ضغط ثبّت (خطوات)', true);
   openSheet();
 }
 ['installBtn', 'instGo', 'instLink'].forEach(id => $(id).onclick = doInstall);
 $('instX').onclick = () => { LS.set('instHide', Date.now() + 14 * 864e5); $('instBar').classList.add('hidden'); };
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
+window.addEventListener('appinstalled', () => track('installed', 'اتثبت', true));
 window.addEventListener('appinstalled', () => ['installBtn', 'instBar', 'instLink'].forEach(id => $(id).classList.add('hidden')));
 showInstallUI();
+track(standalone ? '/app' : '/', standalone ? 'فتح التطبيق المثبّت' : 'فتح من المتصفح');
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 renderList();
